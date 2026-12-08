@@ -48,7 +48,8 @@ python server.py          # 或 python cli.py serve
 # 打开 http://127.0.0.1:8000
 ```
 
-首次启动时若数据库为空，`server.py` 会自动采集一次并生成日报，前端不会白屏。
+首次启动时数据库是空的，页面不会有数据：点页面顶部的「立即采集」（约 1 分钟，8 个城市），
+或先跑一次 `python cli.py collect && python cli.py report`。
 
 ## 命令行
 
