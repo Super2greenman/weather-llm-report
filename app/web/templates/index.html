@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>天气采集与大模型日报系统</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 40 40" width="40" height="40">
+        <circle cx="15" cy="15" r="7" fill="#f6b73c"/>
+        <path d="M15 3v4M15 23v4M3 15h4M23 15h4M6.5 6.5l2.8 2.8M20.7 20.7l2.8 2.8M23.5 6.5l-2.8 2.8M9.3 20.7l-2.8 2.8"
+              stroke="#f6b73c" stroke-width="2" stroke-linecap="round"/>
+        <path d="M17 33c-4 0-7-2.6-7-6s3-6 7-6c1.2-3 4-5 7.4-5 4.4 0 8 3.3 8.3 7.6 2.6.5 4.3 2.4 4.3 4.8 0 2.7-2.2 4.6-5 4.6H17z"
+              fill="#cfe0ff" stroke="#7fa7f0" stroke-width="1.4"/>
+      </svg>
+    </div>
+    <div>
+      <h1>天气采集与大模型日报系统</h1>
+      <p class="brand-sub">多城市七天预报 · pandas 校验隔离 · LLM 生成日报</p>
+    </div>
+  </div>
+  <div class="search" id="search">
+    <div class="search-box">
+      <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+        <circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/>
+        <path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <input id="city-search" type="search" placeholder="搜索任意城市，如 三亚 / 拉萨 / 桂林"
+             autocomplete="off" spellcheck="false" aria-label="搜索城市天气">
+      <button class="search-clear" id="search-clear" type="button" hidden aria-label="清空搜索">×</button>
+    </div>
+    <ul class="search-results" id="search-results" hidden></ul>
+  </div>
+  <div class="topbar-actions">
+    <div class="chips">
+      <span class="chip" id="chip-db">数据库 —</span>
+      <span class="chip" id="chip-llm">大模型 —</span>
+      <span class="chip" id="chip-time">—</span>
+    </div>
+    <button class="btn btn-ghost" id="btn-report">生成日报</button>
+    <button class="btn btn-primary" id="btn-collect">立即采集</button>
+  </div>
+</header>
+
+<div class="progress-wrap" id="progress-wrap" hidden>
+  <div class="progress-bar"><i id="progress-fill"></i></div>
+  <span class="progress-text" id="progress-text">准备中…</span>
+</div>
+
+<main>
+  <section class="stats" id="stats"></section>
+
+  <section class="panel city-detail" id="city-detail" hidden>
+    <div class="panel-head">
+      <div>
+        <h2 id="detail-title">城市详情</h2>
+        <p class="panel-hint" id="detail-hint">—</p>
+      </div>
+      <div class="detail-actions">
+        <button class="btn btn-ghost btn-sm" id="detail-refresh" type="button">刷新天气</button>
+        <button class="btn btn-ghost btn-sm" id="detail-ask" type="button">问 AI 助手</button>
+        <button class="btn btn-ghost btn-sm" id="detail-close" type="button">关闭</button>
+      </div>
+    </div>
+    <div class="detail-days" id="detail-days"></div>
+    <p class="detail-status" id="detail-status" hidden></p>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>城市概览</h2>
+        <p class="panel-hint" id="overview-hint">加载中…</p>
+      </div>
+      <div class="legend-inline">
+        <span><i class="dot ok"></i>有效</span>
+        <span><i class="dot warn"></i>告警</span>
+        <span><i class="dot bad"></i>已隔离</span>
+      </div>
+    </div>
+    <div class="city-grid" id="city-grid"></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>温度趋势</h2>
+        <p class="panel-hint">未来七天最高 / 最低温，点击城市切换</p>
+      </div>
+      <div class="city-tabs" id="city-tabs"></div>
+    </div>
+    <div class="chart-wrap" id="chart-wrap">
+      <svg id="trend-chart" viewBox="0 0 860 300" preserveAspectRatio="none"></svg>
+      <div class="chart-tip" id="chart-tip" hidden></div>
+    </div>
+    <div class="legend">
+      <span><i class="line high"></i>最高温</span>
+      <span><i class="line low"></i>最低温</span>
+      <span class="legend-note" id="chart-note"></span>
+    </div>
+  </section>
+
+  <section class="panel chat-panel" id="chat-panel">
+    <div class="panel-head">
+      <div>
+        <h2>AI 出行助手</h2>
+        <p class="panel-hint" id="chat-hint">把七天预报、实况、趋势整理成上下文，问它出行安排（关闭页面即清空上下文）</p>
+      </div>
+      <div class="chat-actions">
+        <span class="generator-tag" id="chat-mode">—</span>
+        <button class="btn btn-ghost btn-sm" id="chat-clear" type="button" title="清掉当前上下文，重新开始">新对话</button>
+      </div>
+    </div>
+    <div class="chat-context" id="chat-context"></div>
+    <div class="chat-log" id="chat-log"></div>
+    <div class="chat-suggest" id="chat-suggest"></div>
+    <form class="chat-input" id="chat-form">
+      <textarea id="chat-text" rows="1" placeholder="问点什么，比如「明天下雨吗」「周末适合去爬山吗」"></textarea>
+      <button class="btn btn-primary" id="chat-send" type="submit">发送</button>
+    </form>
+  </section>
+
+  <section class="split">
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>数据明细</h2>
+          <p class="panel-hint" id="table-hint">—</p>
+        </div>
+        <div class="filters">
+          <select id="filter-city" aria-label="筛选城市"></select>
+          <select id="filter-status" aria-label="筛选状态">
+            <option value="">全部状态</option>
+            <option value="valid">有效</option>
+            <option value="isolated">已隔离</option>
+          </select>
+          <a class="btn btn-ghost btn-sm" href="/api/export.csv">导出 CSV</a>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>日期</th><th>城市</th><th>天气</th><th class="num">最高</th>
+              <th class="num">最低</th><th>风向风力</th><th class="num">湿度</th>
+              <th class="num">AQI</th><th>状态</th>
+            </tr>
+          </thead>
+          <tbody id="records-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel side">
+      <div class="panel-head">
+        <div>
+          <h2>采集日志</h2>
+          <p class="panel-hint">最近 8 次任务</p>
+        </div>
+      </div>
+      <ul class="runs" id="runs"></ul>
+      <div class="sysinfo" id="sysinfo"></div>
+      <div class="checkpoint" id="checkpoint" hidden></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>智能日报</h2>
+        <p class="panel-hint">结构化天气 + 趋势拼装 Prompt，生成后 Markdown 落盘</p>
+      </div>
+      <span class="generator-tag" id="report-generator"></span>
+    </div>
+    <div class="report-layout">
+      <aside class="report-list" id="report-list"></aside>
+      <article class="markdown" id="report-body">
+        <p class="empty">暂无日报，点击右上角「生成日报」。</p>
+      </article>
+    </div>
+  </section>
+
+  <footer class="foot">
+    数据来源：中国天气网七天预报页与实时观测接口 · 校验规则：缺失值 / 越界值 / 高低温倒挂 / 昼夜温差 ·
+    <a href="/api/health" target="_blank" rel="noopener">接口状态</a>
+  </footer>
+</main>
+
+<div class="toast" id="toast" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
